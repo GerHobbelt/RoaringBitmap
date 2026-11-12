@@ -153,7 +153,23 @@ public final class ImmutableRoaringArray implements PointableRoaringArray {
 
   @Override
   public int getContainerIndex(char x) {
-    return unsignedBinarySearch(x);
+    // Lower-bound search (see Util.searchForContains) over (key, cardinality - 1)
+    // pairs, hence the 4-byte stride. Returns -1 when the key is absent.
+    final int start = getStartOfKeys();
+    int low = 0;
+    int high = size;
+    while (high - low > 32) {
+      final int middle = (low + high) >>> 1;
+      if (buffer.getChar(start + 4 * middle) < x) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    while (low < high && buffer.getChar(start + 4 * low) < x) {
+      low++;
+    }
+    return (low < size && buffer.getChar(start + 4 * low) == x) ? low : -1;
   }
 
   @Override
@@ -295,9 +311,22 @@ public final class ImmutableRoaringArray implements PointableRoaringArray {
 
   @Override
   public Boolean validate() {
+    final boolean hasrun = hasRunCompression();
+    // containers are located through the offset table (when present), which must therefore
+    // agree with the sequential layout used by the other readers of the format
+    int expectedOffset = headerSize(hasrun);
     for (int k = 0; k < size; ++k) {
       if (k > 0 && getKey(k - 1) >= getKey(k)) {
         return false;
+      }
+      if (getOffsetContainer(k, hasrun) != expectedOffset) {
+        return false;
+      }
+      if (isRunContainer(k, hasrun)) {
+        expectedOffset +=
+            BufferUtil.getSizeInBytesFromCardinalityEtc(0, buffer.getChar(expectedOffset), true);
+      } else {
+        expectedOffset += BufferUtil.getSizeInBytesFromCardinalityEtc(getCardinality(k), 0, false);
       }
       MappeableContainer container = getContainerAtIndex(k);
       if (container == null) {
