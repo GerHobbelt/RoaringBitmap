@@ -207,7 +207,7 @@ public final class RunContainer extends Container implements Cloneable {
 
   private RunContainer(int nbrruns, char[] valueslength) {
     this.nbrruns = nbrruns;
-    this.valueslength = Arrays.copyOf(valueslength, valueslength.length);
+    this.valueslength = valueslength.clone();
   }
 
   /**
@@ -2041,6 +2041,26 @@ public final class RunContainer extends Container implements Cloneable {
       answer += length + 1;
     }
     return answer;
+  }
+
+  @Override
+  public int findIndex(char x) {
+    int run = unsignedInterleavedBinarySearch(valueslength, 0, nbrruns, x);
+    if (run < 0) {
+      run = -run - 2;
+    }
+    if (run < 0) {
+      return -1;
+    }
+    int offset = x - getValue(run);
+    if (offset > getLength(run)) {
+      return -1;
+    }
+    int index = offset;
+    for (int i = 0; i < run; i++) {
+      index += getLength(i) + 1;
+    }
+    return index;
   }
 
   @Override
